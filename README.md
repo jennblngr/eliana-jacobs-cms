@@ -76,10 +76,8 @@ En local, toutes ces valeurs doivent être propres à la machine. Avec les ident
 
 Le workflow `.github/workflows/ci.yml` s'exécute sur chaque PR et chaque push sur `main` :
 
-1. **Build and boot** : installation, build de l'administration, démarrage de Strapi sur un PostgreSQL 15 vide, puis vérification de `/_health` et de l'endpoint GraphQL. Si une étape échoue, rien n'est déployé.
-2. **Deploy to the VPS** (sur `main` uniquement) : connexion SSH au serveur, qui lance le script `strapi-update` (sauvegarde de la base, récupération de `main`, `npm ci`, build de l'administration, redémarrage, vérification de l'API, retour à la version précédente en cas d'échec), puis vérification que l'API publique renvoie du contenu.
-
-Une fusion sur `main` part donc en production : un changement de schéma se teste sur une base qui contient du contenu **avant** de fusionner (voir [`CLAUDE.md`](CLAUDE.md)).
+1. **Build and boot** : build de l'administration et démarrage de Strapi sur un PostgreSQL 15 vide, puis vérification de l'API. Si une étape échoue, rien n'est déployé.
+2. **Deploy to the VPS** (sur `main` uniquement) : mise à jour du serveur par un script dédié, puis vérification que l'API publique renvoie du contenu.
 
 Les conventions de développement (format des commits et des PR, gestion des dépendances, vérifications) sont décrites dans [`CLAUDE.md`](CLAUDE.md).
 
