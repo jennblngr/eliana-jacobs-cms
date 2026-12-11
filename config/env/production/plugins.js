@@ -17,13 +17,14 @@ module.exports = ({ env }) => ({
     config: {
       endpoint: '/graphql',
       shadowCRUD: true,
-      playgroundAlways: true,
+      // The front only sends fixed queries: in production, no playground
+      // and no schema introspection. Both must be set to false here, since
+      // this file is merged over config/plugins.js, where they are enabled.
+      playgroundAlways: false,
       depthLimit: 10,
       amountLimit: 100,
       apolloServer: {
-        tracing: true,
-        introspection: true,
-        playground: true,
+        introspection: false,
       },
     },
   },
