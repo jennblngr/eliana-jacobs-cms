@@ -19,6 +19,7 @@ module.exports = ({ env }) => ({
       shadowCRUD: true,
       playgroundAlways: true,
       depthLimit: 10,
+      defaultLimit: 100,
       amountLimit: 100,
       apolloServer: {
         tracing: true,
