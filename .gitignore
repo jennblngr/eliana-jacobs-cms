@@ -124,3 +124,6 @@ build
 ############################
 
 CLAUDE.local.md
+
+# Strapi generated files
+.strapi
