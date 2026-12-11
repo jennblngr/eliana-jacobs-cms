@@ -92,3 +92,41 @@ jobs:
       - name: Strapi logs
         if: always()
         run: cat strapi.log
+
+  deploy:
+    name: Deploy to the VPS
+    needs: check
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://api.eliana-arts.com/admin
+    # One deployment at a time, never cancelled halfway.
+    concurrency:
+      group: production
+      cancel-in-progress: false
+    steps:
+      - name: Configure SSH
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "${{ secrets.SSH_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+
+      # On the server, this key may only run `sudo -n strapi-update`
+      # (deploy/vps/strapi-update): it backs up the database, deploys the
+      # current main branch, checks that Strapi answers and rolls back if not.
+      - name: Run strapi-update on the VPS
+        run: |
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            "${{ vars.DEPLOY_USER }}@${{ vars.DEPLOY_HOST }}" | tee deploy.log
+          # Main may have moved since this run started: the script deploys
+          # the latest main, which then has its own run.
+          grep -q "deployed ${{ github.sha }}" deploy.log ||
+            echo "::warning::the server deployed a newer commit than ${{ github.sha }}"
+
+      - name: Check the public API
+        run: |
+          curl --fail --silent --show-error -H 'Content-Type: application/json' \
+            -d '{"query":"{ categories { data { id } } }"}' \
+            https://api.eliana-arts.com/graphql | grep -q '"categories":{"data":\[{"id"'
