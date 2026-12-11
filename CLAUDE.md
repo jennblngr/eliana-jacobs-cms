@@ -6,9 +6,9 @@ Ce fichier donne à un agent ce qu'il doit savoir avant de modifier le dépôt. 
 
 CMS headless du site de l'artiste Eliana Pliskin-Jacobs, **en production** sur `https://api.eliana-arts.com`. C'est le site d'une cliente : elle saisit elle-même son contenu dans l'administration de Strapi, et le site `https://eliana-arts.com` (dépôt `eliana-jacobs-front`) le lit en direct. Une erreur ici casse le site public ou fait perdre du contenu que personne d'autre ne peut ressaisir.
 
-- Strapi 4.26.2 (dernière version 4), Node 18 (`.nvmrc`, même version que sur le serveur), PostgreSQL 15. JavaScript en CommonJS, sans TypeScript.
-- Plugins : GraphQL (seule API utilisée par le front, `config/plugins.js`), i18n, Users & Permissions. Médias stockés sur Cloudinary (`@strapi/provider-upload-cloudinary`).
-- GraphQL renvoie au plus 100 éléments par liste, composants répétables compris (`defaultLimit` et `amountLimit`). Le front ne pagine pas les médias d'un projet (jusqu'à 86 aujourd'hui) : ne pas baisser ces limites, et les relever avant qu'un projet n'approche 100 médias.
+- Strapi 5, Node 24 (`.nvmrc`, même version que sur le serveur), PostgreSQL 15. JavaScript en CommonJS, sans TypeScript.
+- Plugins : GraphQL (seule API utilisée par le front, `config/plugins.js`, au format de réponse natif de Strapi 5, sans `v4CompatibilityMode`), Users & Permissions ; l'i18n fait partie du cœur de Strapi 5. Médias stockés sur Cloudinary (`@strapi/provider-upload-cloudinary`).
+- GraphQL renvoie au plus 100 éléments par liste, composants répétables compris (`defaultLimit` et `maxLimit`). Le front ne pagine pas les médias d'un projet (jusqu'à 86 aujourd'hui) : ne pas baisser ces limites, et les relever avant qu'un projet n'approche 100 médias.
 - `config/` contient la configuration par défaut, `config/env/production/` ses surcharges quand `NODE_ENV=production`. Une modification de configuration doit en général être faite aux deux endroits, ou seulement dans `production/` si elle ne concerne que la production.
 
 Organisation de `src/` :
@@ -39,6 +39,8 @@ Il n'y a ni script de lint ni tests (voir « Lint et formatage »).
 - Les `schema.json` (types de contenu et composants) se modifient de préférence avec le Content-Type Builder de `npm run develop`, qui écrit les fichiers ; une modification à la main doit produire le même JSON. En production (`npm run start`), le Content-Type Builder est désactivé : le modèle ne change que par le code.
 - Au démarrage, Strapi aligne la base sur les schémas. **Renommer ou supprimer un champ, un composant ou un type supprime les données correspondantes en production**, sans retour possible : Strapi ne renomme pas, il supprime puis recrée. Avant un tel changement, le signaler à la personne, prévoir la reprise des données et une sauvegarde de la base.
 - Changer un type de champ, rendre un champ obligatoire ou unique peut aussi échouer ou perdre des données sur le contenu existant.
+- Les relations entre `category` et `project`, et entre `category` et `type`, sont enregistrées côté `project` et `type` (`inversedBy`) ; `category` n'en est que le reflet (`mappedBy`). Ne jamais inverser ces rôles, même si un avertissement de Strapi le suggère : les liens existants seraient perdus.
+- Brouillons (types `article` et `project`) : depuis Strapi 5, chaque entrée existe en version brouillon et, si elle est publiée, en version publiée, deux lignes distinctes en base. Le front ne lit que les versions publiées.
 - Tout changement visible en GraphQL (nom de type, de champ, relation) peut casser le front : chercher les requêtes concernées dans `eliana-jacobs-front/src/requests` et prévoir la PR du front qui va avec, à fusionner et déployer dans le bon ordre.
 
 ## Vérifier un changement
@@ -55,7 +57,8 @@ Il n'y a ni script de lint ni tests (voir « Lint et formatage »).
 ## Déploiement
 
 - **Chaque fusion sur `main` est déployée en production** : le job `Deploy to the VPS` du workflow `CI` (`.github/workflows/ci.yml`) relance les checks, se connecte en SSH au VPS avec une clé limitée à une seule commande, puis vérifie que l'API publique renvoie du contenu. Une PR qui change le schéma, les dépendances ou la configuration part donc en production dès sa fusion : la tester comme décrit plus haut **avant** de fusionner.
-- Cette commande est le script `strapi-update`, installé sur le serveur. Il sauvegarde la base, récupère `main`, fait `npm ci` et le build avec le Node du service, redémarre Strapi et vérifie qu'une requête GraphQL renvoie du contenu ; sinon, il remet la version précédente et le job échoue. Il refuse une version dont `.nvmrc` demande une autre version majeure de Node que celle du service : changer de version de Node passe d'abord par le serveur.
+- Cette commande est le script `strapi-update`, installé sur le serveur. Il sauvegarde la base, récupère `main`, fait `npm ci` et le build avec le Node du service, redémarre Strapi et vérifie que l'API (REST et GraphQL) renvoie du contenu ; sinon, il remet la version précédente du code et le job échoue. Il refuse une version dont `.nvmrc` demande une autre version majeure de Node que celle du service : changer de version de Node passe d'abord par le serveur.
+- Ce retour en arrière ne concerne que le code, pas la base. Quand Strapi migre la base au démarrage (mise à jour majeure, ou certaines mineures), l'ancienne version ne sait plus forcément la lire : en cas d'échec, il faut alors restaurer la sauvegarde que le script vient de faire dans `/var/backups/strapi` (voir la fiche du serveur). Une telle mise à jour se déploie donc avec quelqu'un qui surveille, jamais en passant.
 - `deploy/vps/` n'en garde qu'une **copie de référence** : modifier un fichier de ce dossier ne change rien sur le serveur. Une PR qui le modifie doit rappeler dans sa description la commande `sudo install …` à lancer sur le VPS après la fusion (voir l'en-tête du script).
 - Secrets et variables GitHub : `SSH_PRIVATE_KEY` et `SSH_KNOWN_HOSTS` sont des secrets de l'environnement `production`, accessible seulement depuis `main` ; `DEPLOY_HOST` et `DEPLOY_USER` sont des variables du dépôt.
 - Côté VPS, Strapi tourne comme service systemd sous un utilisateur dédié, derrière Apache, avec la base PostgreSQL locale. PM2 n'est plus utilisé.
@@ -66,7 +69,7 @@ Il n'y a ni script de lint ni tests (voir « Lint et formatage »).
 ## Dépendances
 
 - Les versions sont **fixées exactement** dans `package.json` (pas de `^` ni de `~`) et correspondent à ce qui tourne sur le serveur : installer avec `npm install --save-exact`. Le gestionnaire de paquets est npm (pas de `yarn.lock`).
-- `react`, `react-dom`, `react-router-dom` (5) et `styled-components` (5) sont des dépendances directes : l'administration de Strapi 4 les exige. Ils suivent les versions que demande `@strapi/strapi`, pas les dernières.
+- `react`, `react-dom`, `react-router-dom` et `styled-components` sont des dépendances directes : l'administration de Strapi les exige. Ils suivent les versions que demande `@strapi/strapi`, pas les dernières.
 - Il n'y a pas de Dependabot : les mises à jour se font à la main, une PR par sujet.
 - Les paquets `@strapi/*` vont toujours ensemble, à la même version exacte. Mise à jour de Strapi : lire les notes de version et les guides de migration de chaque version intermédiaire, vérifier la compatibilité avec la version de Node (`engines`, `.nvmrc`, serveur et CI), puis vérifier le démarrage sur une base qui contient du contenu, comme décrit plus haut. Vérifier avec `npm ls <paquet>` qu'une seule version est installée.
 - `package-lock.json` ne se modifie jamais à la main. Après un conflit ou une fusion, le régénérer avec `npm install`, puis vérifier qu'un second `npm install --package-lock-only` ne le modifie plus.

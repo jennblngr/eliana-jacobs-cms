@@ -15,7 +15,7 @@ Projet client, réalisé en tant que développeuse full-stack et DevOps : site V
 
 ## Stack
 
-Strapi 4 (Node 18), PostgreSQL 15, plugins GraphQL, i18n et Users & Permissions, fournisseur d'upload Cloudinary. GitHub Actions pour la CI/CD.
+Strapi 5 (Node 24), PostgreSQL 15, plugins GraphQL et Users & Permissions, fournisseur d'upload Cloudinary. GitHub Actions pour la CI/CD.
 
 ## Modèle de contenu
 
@@ -45,7 +45,7 @@ deploy/vps/     copie de référence du script de déploiement installé sur le 
 
 ## Démarrage en local
 
-1. Utiliser Node 18 : `nvm use` (version fixée dans `.nvmrc`, la même que sur le serveur).
+1. Utiliser Node 24 : `nvm use` (version fixée dans `.nvmrc`, la même que sur le serveur).
 2. Disposer d'un PostgreSQL local, avec une base et un utilisateur pour Strapi.
 3. Copier `.env.example` en `.env` et remplir les valeurs (voir ci-dessous).
 4. Installer les dépendances : `npm ci`
