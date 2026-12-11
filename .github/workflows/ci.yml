@@ -1,0 +1,94 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Build and boot
+    runs-on: ubuntu-latest
+    # Same Postgres major version as the VPS.
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_USER: strapi
+          POSTGRES_PASSWORD: ci-dummy-password
+          POSTGRES_DB: strapi
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U strapi -d strapi"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    # Production config (config/env/production) with dummy values only: no
+    # secret and no real credential. Cloudinary is never called by these steps.
+    env:
+      NODE_ENV: production
+      HOST: 127.0.0.1
+      PORT: 1337
+      PUBLIC_URL: http://127.0.0.1:1337
+      IS_PROXIED: false
+      DATABASE_HOST: 127.0.0.1
+      DATABASE_PORT: 5432
+      DATABASE_NAME: strapi
+      DATABASE_USERNAME: strapi
+      DATABASE_PASSWORD: ci-dummy-password
+      APP_KEYS: ci-dummy-key-1,ci-dummy-key-2
+      API_TOKEN_SALT: ci-dummy-salt
+      ADMIN_JWT_SECRET: ci-dummy-admin-secret
+      JWT_SECRET: ci-dummy-jwt-secret
+      TRANSFER_TOKEN_SALT: ci-dummy-transfer-salt
+      CLOUDINARY_NAME: ci-dummy
+      CLOUDINARY_KEY: ci-dummy
+      CLOUDINARY_SECRET: ci-dummy
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build the admin panel
+        run: npm run build
+
+      # A project can build and still crash on boot: a schema that no longer
+      # applies to the database, a plugin config the new version rejects...
+      - name: Start Strapi
+        run: nohup npm run start > strapi.log 2>&1 &
+
+      - name: Wait for /_health
+        run: |
+          for i in $(seq 1 60); do
+            if curl --silent --fail --output /dev/null http://127.0.0.1:1337/_health; then
+              echo "Strapi is up."
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Strapi did not start within 2 minutes."
+          exit 1
+
+      # The front reads everything through GraphQL. The database is empty and
+      # its permissions unset, so only check that the endpoint answers.
+      - name: Query GraphQL
+        run: |
+          curl --silent --fail --show-error \
+            -H 'Content-Type: application/json' \
+            -d '{"query":"{ __typename }"}' \
+            http://127.0.0.1:1337/graphql | tee graphql.json
+          grep -q '"__typename":"Query"' graphql.json
+
+      - name: Strapi logs
+        if: always()
+        run: cat strapi.log
