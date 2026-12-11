@@ -1,0 +1,122 @@
+#!/usr/bin/env bash
+# Deploys the main branch of eliana-jacobs-cms on the VPS, checks that Strapi
+# answers, and puts the previous release back if it does not.
+#
+# Installed on the server as /usr/local/bin/strapi-update (root:root, 755).
+# This file is a reference copy: editing it changes nothing on the server.
+# After changing it, install it again on the VPS:
+#   sudo install -o root -g root -m 755 strapi-update /usr/local/bin/strapi-update
+#
+# Runs as root, either by hand (`sudo strapi-update`) or from the CI through
+# the deploy user, whose SSH key may only run `sudo -n strapi-update`. It takes
+# no argument: it always deploys the current main branch of the repository.
+set -Eeuo pipefail
+umask 022
+
+APP_DIR=/var/www/backend
+REPO_URL=https://github.com/jennblngr/eliana-jacobs-cms.git
+BRANCH=main
+SERVICE=strapi
+DB_NAME=strapi_eliana
+BACKUP_DIR=/var/backups/strapi
+KEEP_BACKUPS=10
+BASE_URL=http://127.0.0.1:1337
+
+log() { echo "[strapi-update] $*"; }
+fail() { echo "[strapi-update] ERROR: $*" >&2; exit 1; }
+git_() { git -C "$APP_DIR" -c safe.directory="$APP_DIR" "$@"; }
+
+[ "$(id -u)" -eq 0 ] || fail "run as root"
+
+# One deployment at a time.
+exec 9>/run/lock/strapi-update.lock
+flock -n 9 || fail "another deployment is running"
+
+# --- Checks that change nothing --------------------------------------------
+
+[ -z "$(git_ status --porcelain --untracked-files=no)" ] ||
+  fail "$APP_DIR has local changes to tracked files: deal with them first"
+
+previous=$(git_ rev-parse HEAD)
+git_ fetch --quiet "$REPO_URL" "$BRANCH"
+target=$(git_ rev-parse FETCH_HEAD)
+log "current release: $previous"
+log "target release:  $target"
+
+# Build with the Node the service runs with, and refuse a release that needs
+# another major version: installing it and updating the unit comes first.
+node_bin=$(systemctl show --property=ExecStart --value "$SERVICE" | grep -o 'path=[^ ;]*' | head -n 1 | cut -d= -f2)
+[ -x "$node_bin" ] || fail "cannot find the Node binary of $SERVICE.service"
+node_major=$("$node_bin" -p 'process.versions.node.split(".")[0]')
+wanted_major=$(git_ show "$target:.nvmrc" | tr -d ' \nv' | cut -d. -f1)
+[ "$node_major" = "$wanted_major" ] ||
+  fail "the target release needs Node $wanted_major but $SERVICE.service runs Node $node_major ($node_bin): install it and update the unit first"
+node_dir=$(dirname "$node_bin")
+export PATH="$node_dir:$PATH"
+log "Node $("$node_bin" -v) from $node_dir"
+
+# --- Database backup -------------------------------------------------------
+
+install -d -m 700 -o root -g root "$BACKUP_DIR"
+backup="$BACKUP_DIR/$DB_NAME-$(date +%Y%m%d-%H%M%S)-${target:0:7}.dump"
+runuser -u postgres -- pg_dump -Fc "$DB_NAME" > "$backup"
+chmod 600 "$backup"
+log "database backup: $backup"
+# Keep the most recent backups only.
+ls -1t "$BACKUP_DIR"/*.dump | tail -n +$((KEEP_BACKUPS + 1)) | xargs -r rm -f --
+
+# --- Deployment ------------------------------------------------------------
+
+wait_for_strapi() {
+  for _ in $(seq 1 60); do
+    if curl --silent --fail --output /dev/null "$BASE_URL/_health"; then
+      # The front reads everything through GraphQL as the Public role: check
+      # that a real query still returns content, not only that Strapi is up.
+      local answer
+      answer=$(curl --silent --fail -H 'Content-Type: application/json' \
+        -d '{"query":"{ categories { data { id } } }"}' "$BASE_URL/graphql") || return 1
+      grep -q '"categories":{"data":\[{"id"' <<< "$answer"
+      return
+    fi
+    sleep 2
+  done
+  return 1
+}
+
+rollback() {
+  trap - ERR
+  log "deployment failed: putting $previous back"
+  git_ reset --quiet --hard "$previous"
+  rm -rf "$APP_DIR/node_modules" "$APP_DIR/build"
+  [ -d "$APP_DIR/node_modules.previous" ] && mv "$APP_DIR/node_modules.previous" "$APP_DIR/node_modules"
+  [ -d "$APP_DIR/build.previous" ] && mv "$APP_DIR/build.previous" "$APP_DIR/build"
+  systemctl restart "$SERVICE"
+  if wait_for_strapi; then
+    log "previous release restored and answering"
+  else
+    log "previous release restored but NOT answering: check 'journalctl -u $SERVICE'"
+  fi
+  exit 1
+}
+
+# Keep the installed dependencies and admin build until the new release is
+# confirmed: a rollback then needs no install and no build.
+rm -rf "$APP_DIR/node_modules.previous" "$APP_DIR/build.previous"
+[ -d "$APP_DIR/node_modules" ] && mv "$APP_DIR/node_modules" "$APP_DIR/node_modules.previous"
+[ -d "$APP_DIR/build" ] && mv "$APP_DIR/build" "$APP_DIR/build.previous"
+trap rollback ERR
+
+git_ reset --quiet --hard "$target"
+cd "$APP_DIR"
+log "npm ci"
+npm ci --no-audit --no-fund
+log "admin build"
+NODE_ENV=production npm run build
+
+log "restarting $SERVICE"
+systemctl restart "$SERVICE"
+wait_for_strapi || rollback
+
+trap - ERR
+rm -rf "$APP_DIR/node_modules.previous" "$APP_DIR/build.previous"
+log "deployed $target"
