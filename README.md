@@ -10,11 +10,12 @@ Projet client, réalisé en tant que développeuse full-stack et DevOps : site V
 - **API GraphQL** : le front lit tout en GraphQL (plugin `@strapi/plugin-graphql`), avec des limites de profondeur et de taille de réponse.
 - **Médias sur Cloudinary** : les images et vidéos envoyées depuis l'administration sont stockées et servies par Cloudinary, pas par le serveur.
 - **Intégration continue** : chaque PR installe les dépendances, construit l'interface d'administration, démarre Strapi avec la configuration de production sur une base PostgreSQL vide et interroge l'API GraphQL. Le job n'utilise que des valeurs factices : aucun secret n'est nécessaire.
+- **Déploiement continu** : chaque fusion sur `main` est déployée sur le serveur par un script qui sauvegarde d'abord la base et remet la version précédente si l'API ne répond plus. La clé de déploiement ne peut lancer que ce script.
 - **Hébergement** : VPS avec Apache en proxy inverse, Strapi lancé par un service systemd sous un utilisateur dédié, base PostgreSQL locale.
 
 ## Stack
 
-Strapi 4 (Node 18), PostgreSQL 15, plugins GraphQL, i18n et Users & Permissions, fournisseur d'upload Cloudinary. GitHub Actions pour la CI.
+Strapi 4 (Node 18), PostgreSQL 15, plugins GraphQL, i18n et Users & Permissions, fournisseur d'upload Cloudinary. GitHub Actions pour la CI/CD.
 
 ## Modèle de contenu
 
@@ -38,6 +39,7 @@ src/
 config/         configuration Strapi (serveur, base, plugins, middlewares)
   env/production/   surcharges appliquées quand NODE_ENV=production
 public/         fichiers servis tels quels (robots.txt, uploads locaux)
+deploy/vps/     copie de référence du script de déploiement installé sur le serveur
 .github/        workflow CI et vérification du titre des PR
 ```
 
@@ -72,9 +74,10 @@ En local, toutes ces valeurs doivent être propres à la machine. Avec les ident
 
 ## Déploiement
 
-Le workflow `.github/workflows/ci.yml` s'exécute sur chaque PR et chaque push sur `main` : installation, build de l'administration, démarrage de Strapi sur un PostgreSQL 15 vide, puis vérification de `/_health` et de l'endpoint GraphQL.
+Le workflow `.github/workflows/ci.yml` s'exécute sur chaque PR et chaque push sur `main` :
 
-La mise en production n'est pas automatique : elle se fait sur le serveur, en récupérant `main`, en réinstallant les dépendances, en reconstruisant l'administration puis en redémarrant le service.
+1. **Build and boot** : build de l'administration et démarrage de Strapi sur un PostgreSQL 15 vide, puis vérification de l'API. Si une étape échoue, rien n'est déployé.
+2. **Deploy to the VPS** (sur `main` uniquement) : mise à jour du serveur par un script dédié, puis vérification que l'API publique renvoie du contenu.
 
 Les conventions de développement (format des commits et des PR, gestion des dépendances, vérifications) sont décrites dans [`CLAUDE.md`](CLAUDE.md).
 
