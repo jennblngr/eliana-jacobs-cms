@@ -118,4 +118,6 @@ build
 # Heroku
 ############################
 
-package-lock.json
+
+# Strapi generated files
+.strapi
