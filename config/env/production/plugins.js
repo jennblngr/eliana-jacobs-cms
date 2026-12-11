@@ -22,6 +22,7 @@ module.exports = ({ env }) => ({
       // this file is merged over config/plugins.js, where they are enabled.
       playgroundAlways: false,
       depthLimit: 10,
+      defaultLimit: 100,
       amountLimit: 100,
       apolloServer: {
         introspection: false,
