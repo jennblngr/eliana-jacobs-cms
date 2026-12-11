@@ -12,6 +12,10 @@
 # no argument: it always deploys the current main branch of the repository.
 set -Eeuo pipefail
 umask 022
+# Same messages whatever the caller's locale (pg_dump warns about a missing
+# one), and a working directory every user can enter.
+export LC_ALL=C.UTF-8
+cd /
 
 APP_DIR=/var/www/backend
 REPO_URL=https://github.com/jennblngr/eliana-jacobs-cms.git
