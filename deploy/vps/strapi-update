@@ -74,12 +74,16 @@ ls -1t "$BACKUP_DIR"/*.dump | tail -n +$((KEEP_BACKUPS + 1)) | xargs -r rm -f --
 wait_for_strapi() {
   for _ in $(seq 1 60); do
     if curl --silent --fail --output /dev/null "$BASE_URL/_health"; then
-      # The front reads everything through GraphQL as the Public role: check
-      # that a real query still returns content, not only that Strapi is up.
+      # Check that the Public role still gets content, not only that Strapi
+      # is up. REST answers {"data":[{"id":... in both Strapi 4 and 5.
       local answer
+      answer=$(curl --silent --fail "$BASE_URL/api/categories") || return 1
+      grep -q '"data":\[{"id":' <<< "$answer" || return 1
+      # The front reads through GraphQL: check that it answers too, with a
+      # query valid in both versions.
       answer=$(curl --silent --fail -H 'Content-Type: application/json' \
-        -d '{"query":"{ categories { data { id } } }"}' "$BASE_URL/graphql") || return 1
-      grep -q '"categories":{"data":\[{"id"' <<< "$answer"
+        -d '{"query":"{ categories { __typename } }"}' "$BASE_URL/graphql") || return 1
+      grep -q '"categories":' <<< "$answer" && ! grep -q '"errors"' <<< "$answer"
       return
     fi
     sleep 2

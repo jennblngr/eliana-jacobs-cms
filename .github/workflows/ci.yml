@@ -127,6 +127,9 @@ jobs:
 
       - name: Check the public API
         run: |
+          curl --fail --silent --show-error https://api.eliana-arts.com/api/categories \
+            | grep -q '"data":\[{"id":'
           curl --fail --silent --show-error -H 'Content-Type: application/json' \
-            -d '{"query":"{ categories { data { id } } }"}' \
-            https://api.eliana-arts.com/graphql | grep -q '"categories":{"data":\[{"id"'
+            -d '{"query":"{ categories { __typename } }"}' \
+            https://api.eliana-arts.com/graphql > graphql.json
+          grep -q '"categories":' graphql.json && ! grep -q '"errors"' graphql.json
