@@ -58,7 +58,7 @@ Il n'y a ni script de lint ni tests (voir « Lint et formatage »).
 - `deploy/vps/` n'en garde qu'une **copie de référence** : modifier un fichier de ce dossier ne change rien sur le serveur. Une PR qui le modifie doit rappeler dans sa description la commande `sudo install …` à lancer sur le VPS après la fusion (voir l'en-tête du script).
 - Secrets et variables GitHub : `SSH_PRIVATE_KEY` et `SSH_KNOWN_HOSTS` sont des secrets de l'environnement `production`, accessible seulement depuis `main` ; `DEPLOY_HOST` et `DEPLOY_USER` sont des variables du dépôt.
 - Côté VPS, Strapi tourne comme service systemd sous un utilisateur dédié, derrière Apache, avec la base PostgreSQL locale. PM2 n'est plus utilisé.
-- Le même VPS sert le front. L'accès au serveur et son administration sont décrits dans `CLAUDE.local.md`, non versionné (le dépôt est public) : le demander à la personne s'il manque.
+- Le même VPS sert le front. L'accès au serveur et son administration sont décrits dans le dépôt privé `jennblngr/infra-notes`, fiche `eliana-arts/server.md` (pas ici : ce dépôt est public). Le cloner à côté de celui-ci et lire la fiche avant toute opération sur le serveur ; s'il n'est pas accessible, le demander à la personne. Toute modification faite sur le serveur se reporte dans cette fiche.
 - Sur le VPS, rester en lecture seule tant que rien n'est décidé, demander l'accord avant toute modification (en particulier redémarrage, mise à jour ou opération sur la base), et ne jamais faire coller de secret dans la conversation.
 - Le jeton des workflows est en lecture seule par défaut : un workflow qui a besoin de plus le déclare dans `permissions`.
 
