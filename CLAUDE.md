@@ -6,8 +6,9 @@ Ce fichier donne à un agent ce qu'il doit savoir avant de modifier le dépôt. 
 
 CMS headless du site de l'artiste Eliana Pliskin-Jacobs, **en production** sur `https://api.eliana-arts.com`. C'est le site d'une cliente : elle saisit elle-même son contenu dans l'administration de Strapi, et le site `https://eliana-arts.com` (dépôt `eliana-jacobs-front`) le lit en direct. Une erreur ici casse le site public ou fait perdre du contenu que personne d'autre ne peut ressaisir.
 
-- Strapi 4.5.1, Node 18 (`.nvmrc`, même version que sur le serveur), PostgreSQL 15. JavaScript en CommonJS, sans TypeScript.
+- Strapi 4.26.2 (dernière version 4), Node 18 (`.nvmrc`, même version que sur le serveur), PostgreSQL 15. JavaScript en CommonJS, sans TypeScript.
 - Plugins : GraphQL (seule API utilisée par le front, `config/plugins.js`), i18n, Users & Permissions. Médias stockés sur Cloudinary (`@strapi/provider-upload-cloudinary`).
+- GraphQL renvoie au plus 100 éléments par liste, composants répétables compris (`defaultLimit` et `amountLimit`). Le front ne pagine pas les médias d'un projet (jusqu'à 86 aujourd'hui) : ne pas baisser ces limites, et les relever avant qu'un projet n'approche 100 médias.
 - `config/` contient la configuration par défaut, `config/env/production/` ses surcharges quand `NODE_ENV=production`. Une modification de configuration doit en général être faite aux deux endroits, ou seulement dans `production/` si elle ne concerne que la production.
 
 Organisation de `src/` :
@@ -65,7 +66,7 @@ Il n'y a ni script de lint ni tests (voir « Lint et formatage »).
 ## Dépendances
 
 - Les versions sont **fixées exactement** dans `package.json` (pas de `^` ni de `~`) et correspondent à ce qui tourne sur le serveur : installer avec `npm install --save-exact`. Le gestionnaire de paquets est npm (pas de `yarn.lock`).
-- `overrides` fixe `webpack` à la version du serveur : une version plus récente casse le build de l'administration de Strapi 4.5.1. Ne pas retirer cet override sans avoir vérifié le build.
+- `react`, `react-dom`, `react-router-dom` (5) et `styled-components` (5) sont des dépendances directes : l'administration de Strapi 4 les exige. Ils suivent les versions que demande `@strapi/strapi`, pas les dernières.
 - Il n'y a pas de Dependabot : les mises à jour se font à la main, une PR par sujet.
 - Les paquets `@strapi/*` vont toujours ensemble, à la même version exacte. Mise à jour de Strapi : lire les notes de version et les guides de migration de chaque version intermédiaire, vérifier la compatibilité avec la version de Node (`engines`, `.nvmrc`, serveur et CI), puis vérifier le démarrage sur une base qui contient du contenu, comme décrit plus haut. Vérifier avec `npm ls <paquet>` qu'une seule version est installée.
 - `package-lock.json` ne se modifie jamais à la main. Après un conflit ou une fusion, le régénérer avec `npm install`, puis vérifier qu'un second `npm install --package-lock-only` ne le modifie plus.
