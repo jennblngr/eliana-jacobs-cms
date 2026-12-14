@@ -49,13 +49,13 @@
       "type": "relation",
       "relation": "manyToMany",
       "target": "api::type.type",
-      "inversedBy": "categories"
+      "mappedBy": "categories"
     },
     "projects": {
       "type": "relation",
       "relation": "manyToMany",
       "target": "api::project.project",
-      "inversedBy": "categories"
+      "mappedBy": "categories"
     }
   }
 }

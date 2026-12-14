@@ -17,12 +17,13 @@ module.exports = ({ env }) => ({
     config: {
       endpoint: '/graphql',
       shadowCRUD: true,
-      playgroundAlways: true,
+      landingPage: true,
       depthLimit: 10,
+      // The front does not paginate repeatable components (project medias):
+      // keep both limits above the largest list it reads.
       defaultLimit: 100,
-      amountLimit: 100,
+      maxLimit: 100,
       apolloServer: {
-        tracing: true,
         introspection: true,
       },
     },
