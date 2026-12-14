@@ -119,7 +119,10 @@ cd "$APP_DIR"
 log "npm ci"
 npm ci --no-audit --no-fund
 log "admin build"
-NODE_ENV=production npm run build
+# The Strapi 5 admin build needs about 1.5 GB of heap, more than Node's
+# default on this 2 GB server (about 1 GB): raise it, the swap takes the rest
+# while the running Strapi keeps serving.
+NODE_OPTIONS=--max-old-space-size=2048 NODE_ENV=production npm run build
 
 log "restarting $SERVICE"
 systemctl restart "$SERVICE"
