@@ -65,7 +65,8 @@ jobs:
       # A project can build and still crash on boot: a schema that no longer
       # applies to the database, a plugin config the new version rejects...
       - name: Start Strapi
-        run: nohup npm run start > strapi.log 2>&1 &
+        # Same entry point as the systemd service on the VPS.
+        run: nohup node server.js > strapi.log 2>&1 &
 
       - name: Wait for /_health
         run: |
